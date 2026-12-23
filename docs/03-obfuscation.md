@@ -79,7 +79,27 @@ The key is weaker still. It is a short list of numbers, but the cipher only uses
 together, which leaves one byte. And for programs made in the browser, the key travels along with the
 program in plain sight. It is a wrapper, not a lock.
 
-`Crack` in the toy does just this.
+The toy does just this:
+
+```go
+func Crack(sealed string) (seed byte, code []byte, err error) {
+	raw, err := base64.StdEncoding.DecodeString(sealed)
+	if err != nil {
+		return 0, nil, err
+	}
+	for s := range 256 {
+		code := seal(raw, byte(s)) // XOR undoes itself
+		list, err := Disassemble(code)
+		if err != nil || len(list) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(list, func(in Instr) bool { return in.Op != LoadConst }) {
+			return byte(s), code, nil
+		}
+	}
+	return 0, nil, errors.New("no seed gives a valid program")
+}
+```
 
 ## Layer 5: strings in the bytecode
 
@@ -107,16 +127,13 @@ say little, and hiding them costs five instructions.
 
 The keys are constants, so a static pass can do the decoding and replace five lines with one:
 
-```asm
-; before
-LOAD_CONST  R1742, "\u0d97\u012f\u02a4\u0775\u033c"
-STR_TO_B    R1979, R1742
-XOR         R1979, R1979, R1277
-MOD         R1979, R1979, R1403
-STR_DEC     R1979, R1979
-
-; after
-STRING      R1979, "click"
+```diff
+- LOAD_CONST  R1742, "\u0d97\u012f\u02a4\u0775\u033c"
+- STR_TO_B    R1979, R1742
+- XOR         R1979, R1979, R1277
+- MOD         R1979, R1979, R1403
+- STR_DEC     R1979, R1979
++ STRING      R1979, "click"
 ```
 
 That is output from the toy VM. On real programs, folding is where analysis starts to feel possible.

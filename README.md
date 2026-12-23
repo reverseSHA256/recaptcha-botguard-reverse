@@ -90,6 +90,31 @@ collectors.
                               end, 25 signals sent
 ```
 
+The heart of any such interpreter is one small loop. This is the toy's:
+
+```go
+func (m *VM) loop(code []byte, ip int) error {
+	r := reader{code: code, ip: ip}
+	for r.ip < len(code) {
+		if m.steps++; m.steps > m.MaxSteps {
+			return ErrSteps
+		}
+		in, err := r.instr()
+		if err != nil {
+			return err
+		}
+		next, err := m.exec(in, code)
+		if err != nil {
+			return fmt.Errorf("0x%04x %s: %w", in.Offset, in.Op, err)
+		}
+		if next != None {
+			r.ip = next
+		}
+	}
+	return nil
+}
+```
+
 If you write your own interpreter and run the program once, it ends cleanly with no output. That is run 1 working
 as intended. Details: [chapter 2](docs/02-botguard-vm.md).
 
@@ -126,6 +151,17 @@ STR_TO_B    R1979, R1742
 XOR         R1979, R1979, R1277      ; R1277 = 87
 MOD         R1979, R1979, R1403      ; R1403 = 121
 STR_DEC     R1979, R1979
+```
+
+Both keys are constants, so an analyst can fold the five lines into one:
+
+```diff
+- LOAD_CONST  R1742, "\u0d97\u012f\u02a4\u0775\u033c"
+- STR_TO_B    R1979, R1742
+- XOR         R1979, R1979, R1277
+- MOD         R1979, R1979, R1403
+- STR_DEC     R1979, R1979
++ STRING      R1979, "click"
 ```
 
 Many numbers leave the same remainder, so each letter has many valid encodings. Above, `c` is stored once as 3479
